@@ -1,8 +1,9 @@
 import express from "express";
 import { createServer } from "node:http";
+import { once } from "node:events";
 import { auth, fail, field, throttle } from "./auth.js";
 import { database, current, after, leaderboard } from "./db.js";
-import { hub, cursor } from "./hub.js";
+import { hub, cursor as parseCursor } from "./hub.js";
 import { intelligence, instant } from "./ai.js";
 import { deliver, points, buckets } from "../shared/cricket.js";
 
@@ -113,9 +114,35 @@ export async function createApp({
     match,
   );
   match.get("/balls", async (req, res) => {
-    const since = cursor(req.query.since);
+    const since = parseCursor(req.query.since);
     if (since === null) fail(400, "Invalid sequence number.");
-    res.json({ balls: await after(q, since) });
+    // Hold a fixed upper bound so a slow HTTP client cannot chase the live
+    // stream forever. Respect backpressure and never materialize all games.
+    const end = (await q("SELECT max(seq) AS seq FROM balls")).rows[0].seq ?? 0;
+    res.type("json").write('{"balls":[');
+    let cursor = since;
+    while (cursor < end && !res.destroyed) {
+      const batch = await after(q, cursor, Math.min(256, end - cursor));
+      if (!batch.length || res.destroyed) break;
+      const chunk =
+        (cursor === since ? "" : ",") +
+        batch.map((b) => JSON.stringify(b)).join(",");
+      cursor = batch.at(-1).seq;
+      if (!res.write(chunk)) {
+        const controller = new AbortController();
+        const abort = () => controller.abort();
+        res.once("close", abort);
+        try {
+          await once(res, "drain", { signal: controller.signal });
+        } catch (e) {
+          if (res.destroyed) return;
+          throw e;
+        } finally {
+          res.off("close", abort);
+        }
+      }
+    }
+    res.end("]}");
   });
   const messages = async () =>
     (
@@ -227,16 +254,15 @@ export async function createApp({
   );
   app.use(express.static("dist"));
   app.use((e, req, res, next) => {
+    if (res.headersSent) return next(e);
     if (!e.status) console.error(e);
-    res
-      .status(e.status || 500)
-      .json({
-        error: e.public
-          ? e.message
-          : e.status
-            ? "Invalid request."
-            : "Could not complete request.",
-      });
+    res.status(e.status || 500).json({
+      error: e.public
+        ? e.message
+        : e.status
+          ? "Invalid request."
+          : "Could not complete request.",
+    });
   });
   let timer;
   if (interval) {
