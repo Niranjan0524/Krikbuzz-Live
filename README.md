@@ -1,49 +1,143 @@
 # Krikbuzz Live
 
-**[Open the live demo](https://krikbuzz-live-2mw3.onrender.com)** · [API health](https://krikbuzz-live-2mw3.onrender.com/api/health)
+**[Open the live match](https://krikbuzz-live-2mw3.onrender.com/)** · [Public repository](https://github.com/Niranjan0524/Krikbuzz-Live) · [API health](https://krikbuzz-live-2mw3.onrender.com/api/health) · [Architecture and diagrams](ARCHITECTURE.md)
 
-The free Render service can take about a minute to wake. The free database is scheduled to expire on 26 January 2027.
+Watch a simulated India vs Australia T20, predict the next over and ask questions about the match. The `demo` feed delivers a ball roughly every 2.5 seconds while the server is awake. India bat first at Wankhede. The player lineups, toss and deliveries are simulated.
 
-A phone-first T20 simulator with a shared, replayable live feed. India bat first at Wankhede, Australia chase, and the next game starts automatically. The player lineups, toss and deliveries are simulated. No live sports data subscription is needed.
+**For judges** — Open the live link in an incognito window. The score, commentary, scorecard and Ask work without signing in. A free Render instance can take about a minute to wake. The free database is scheduled to expire on **26 January 2027**.
 
-![Desktop match centre with live commentary and predictions](docs/desktop.webp)
+[Setup](#setup) · [Test logins](#test-logins) · [Feature status](#feature-status) · [API contract](#api-contract) · [Verification](#verification) · [AI usage log](#ai-usage-log)
 
-## Try it locally
+![Krikbuzz Live desktop scoreboard, commentary, predictions and Ask panel](docs/desktop.webp)
 
-Use Node 24.15+ and npm. The local checks ran on Node 26.15.1.
+## Test logins
+
+Use **Log in** on the [live site](https://krikbuzz-live-2mw3.onrender.com/). The following accounts and passwords are intentionally public demo fixtures. Both have only the standard fan role and contain no personal account information.
+
+| Live account | Email | Public demo password |
+| --- | --- | --- |
+| Demo Fan one | `fan-one@krikbuzz.example` | `demo-fan-one` |
+| Demo Fan two | `fan-two@krikbuzz.example` | `demo-fan-two` |
+
+Picks, scores and rate limits are shared by everyone using a given login. Use separate browser sessions for the two fans. If someone has already picked the current over, wait for the next one or register a new fan. Keep private information out of public chat.
+
+**Admin testing** — Run `npm test` to exercise both roles in an isolated in-memory database. The [contract test](test/api.test.js) checks that an unauthenticated request receives 401, a fan receives 403 and an admin can simulate a ball. For manual testing, follow the local setup below and set your own admin login before starting. Live admin credentials are never published.
+
+## Demo in two minutes
+
+1. Open the match on two devices. Compare the current over and the last ball. A wide or no-ball adds a run without advancing the legal-ball count.
+2. Use the two fan logins to submit different predictions. Check that a pick stays locked after refresh and that points update when the over ends. Open your profile to see recent picks.
+3. Send a short message from one fan. Check that it appears for the other. The server rejects abuse with HTTP 422. Once it accepts five messages from a fan within ten seconds, it rejects the next attempt in that window with HTTP 429.
+4. Ask “Who is the top scorer?” and compare the answer with the scorecard. Try “What is the weather?” to see a refusal. For voice, tap the mic, allow access, speak and press **Send**. The transcript appears above the answer.
+5. Disconnect one device for 15 seconds, reconnect and compare the feeds. After the service worker has installed, try an offline reload and open **Scorecard**. The app shows the time of the saved score.
+
+<img src="docs/mobile.webp" width="310" alt="Mobile scoreboard and ball feed"> <img src="docs/offline.webp" width="310" alt="Saved scorecard after offline reload">
+
+## Setup
+
+Use Node.js 24.15+ and npm. Tested with Node.js 26.15.1. No external database, credentials or paid subscription are required for local startup.
 
 ```sh
+git clone https://github.com/Niranjan0524/Krikbuzz-Live.git
+cd Krikbuzz-Live
 npm ci
 npm run build
 npm start
 ```
 
-Open [localhost:3000](http://localhost:3000). The server hosts the production React bundle, API and WebSocket on one port. The default local database is PGlite in `data/`. Run one process per local data directory. For hot reload, keep the server on 3000 and run `npm run dev` in a second terminal.
+Open [localhost:3000](http://localhost:3000). Express serves the React bundle, API and WebSocket on the same port. At startup the server creates tables from [server/schema.sql](server/schema.sql) and starts the simulator. The default database persists under `data/`. Run only one process per local data directory. For hot reload, keep the API on port 3000 and run `npm run dev` in another terminal. Test offline behavior with the production build.
 
-- Watch without an account. Register a fan account with an eight-character or longer password for chat and predictions.
-- Set `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at least 12 characters before starting the server to provision an admin. Use an address that has never been registered. Admins log in normally. Public signup ignores role input.
-- Use a local `.env` or the hosting dashboard for configuration. See [.env.example](.env.example). Secrets never belong in the client bundle or Git.
-- The default mode works without credentials. The Ask panel labels each answer with the provider used or **Local**.
+### Environment
 
-## Demo in two minutes
+Copy [.env.example](.env.example) to `.env` before starting if you want to override defaults. In PowerShell, use `Copy-Item .env.example .env` on a fresh clone. Keep real values out of Git and client-side variables.
 
-1. Open the match on two devices. Compare the over strip and the latest ball. Filter commentary by wickets or boundaries.
-2. Sign up and pick the next over. Try posting the same pick again via the API. The database rejects a duplicate. Watch the leaderboard after six legal deliveries. Your recent picks are under your name.
-3. Open fan chat and send a message. An abusive message receives HTTP 422. A sixth accepted message within ten seconds is rate limited.
-4. Ask “Who is the top scorer?” and “What is the weather?” Each answer references its delivery number. Tap the microphone, allow access, speak a short question, then tap Send. Cancel with X to discard the recording.
-5. After loading the production build, turn off the network and reload. Open Scorecard and check the saved time. Restore the network and watch the score catch up. The bell enables wicket notifications while the app remains connected. Closed-app Web Push is not implemented.
+| Setting | Behavior |
+| --- | --- |
+| `PORT` | Defaults to 3000. Render supplies its own port. |
+| `DATABASE_URL` | Optional PostgreSQL connection string. Blank uses PGlite. |
+| `REDIS_URL` | Optional Redis pub/sub for two hubs sharing one external Postgres database. |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Set both to provision a local admin. Use an unregistered email and a unique password of at least 12 characters. Log in via the same endpoint as a fan. |
+| `GEMINI_ENABLED`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_DAILY_LIMIT` | Optional primary AI. Defaults to disabled, model `gemini-3.1-flash-lite` and 150 daily requests. |
+| `GROQ_ENABLED`, `GROQ_API_KEY`, `GROQ_DAILY_LIMIT` | Optional model backup and Whisper transcription. Defaults to disabled and 100 daily requests shared by both uses. |
 
-<img src="docs/mobile.webp" width="310" alt="Mobile scoreboard and ball feed"> <img src="docs/offline.webp" width="310" alt="Saved scorecard after offline reload">
+## Feature status
 
-## Free Render setup
+| Requirement | Status | How to check |
+| --- | --- | --- |
+| M1 · Auth and roles | Implemented | Signup creates fans. The server checks session and role on protected routes. |
+| M2 · Live feed | Implemented | Watch the over strip and compare both innings with Scorecard. Every delivery has a durable sequence. |
+| M3 · Realtime and replay | Verified on the public demo | 50 clients, five ordered balls each and a reconnect check. See [Verification](#verification). |
+| M4 · Predictions | Implemented | One pick per fan per over, locked on the first delivery. Leaderboard updates after settlement. |
+| M5 · Fan chat | Implemented | Live messages, rolling rate limit and moderation with local fallback. |
+| M6 · AI | Implemented with fallbacks | Validated commentary variants, stored match facts and refusals. Cached variants can repeat. |
+| M7 · Mobile UX | Implemented | Responsive views, keyboard controls, status announcements and loading, empty and error states. |
+| G1 · Two hubs | Optional, not deployed | Redis relay is implemented. The public demo runs one node. Two-node operation has not been load-tested. |
+| G2 · Innings recap | Implemented | Three computed highlights appear after an innings ends. AI can choose the lead highlight. |
+| Bonus · Offline scorecard | Verified in Chrome | Production service worker caches the shell. The browser saves the last scorecard. |
+| Bonus · Voice Ask | Verified with synthetic speech | Groq Whisper transcribes a short clip. The answer follows the same grounded question path. |
+| Bonus · Wicket alerts | Partial | Bell notifications require permission and an open, connected app. Closed-app Web Push is not implemented. |
 
-[Open the Render Blueprint](https://render.com/deploy?repo=https://github.com/Niranjan0524/Krikbuzz-Live) in a workspace without a payment method. Review [render.yaml](render.yaml) before applying. The intended plan contains one **Free** Node web service and one **Free** Postgres database in Singapore, with no paid disk, Redis or worker. Check that both resources show zero cost. If a payment method, upgrade or other charge is required, stop. The database only allows internal connections. Automatic web service deployments are off to conserve build minutes.
+## API contract
 
-Render can bill for excess bandwidth or build usage when a payment method is present. Its free web service sleeps after 15 minutes without inbound traffic and takes time to wake. The simulator runs while the process is awake. Open the link ahead of judging. Free Postgres expires after 30 days. Data will need to be exported before expiry if it must be retained. Check [Render's free limits](https://render.com/docs/free) before deploying.
+The public origin is `https://krikbuzz-live-2mw3.onrender.com`. Replace `:id` with `demo`. Use JSON for request bodies and `Authorization: Bearer <token>` for protected routes.
 
-After deploying, check `/api/health` and run the live test below against the HTTPS origin. A localhost measurement does not predict public latency.
+| Method | Exact route | Request and result |
+| --- | --- | --- |
+| GET | `/api/health` | `{"status":"ok"}` |
+| POST | `/api/auth/signup` | `{email,password,name}` → `{token,user}` |
+| POST | `/api/auth/login` | `{email,password}` → `{token,user}` |
+| GET | `/api/matches` | `{matches}` with ID, teams, status and current score |
+| GET | `/api/matches/:id/balls?since=<seq>` | `{balls}` in ascending order, strictly after the cursor |
+| WS | `/ws?matchId=<id>&since=<seq>` | Replays missed deliveries, then sends live JSON messages with `"type":"ball"` and increasing integer `seq` |
+| POST | `/api/matches/:id/predictions` | Fan sends `{"innings":1,"over":4,"bucket":"6-10"}` before the over. Duplicate or locked picks return 409. |
+| GET | `/api/matches/:id/leaderboard` | `{leaderboard}` with the top 100 fans by points, exact hits and user ID |
+| POST | `/api/matches/:id/chat` | Fan sends `{text}` up to 300 characters |
+| POST | `/api/matches/:id/ask` | `{question}` → `{answer,seq,provider}` |
+| POST | `/api/matches/:id/simulate` | Admin only. Appends a random delivery and returns `{ball}`. |
 
-## Gemini, Groq and grounding
+Additional endpoints support the client. `POST /api/auth/logout` revokes a session. Under `/api/matches/:id`, `GET /state` returns the current snapshot, `GET /predictions` returns the signed-in fan's picks, `GET /chat` returns the last 60 messages and `POST /voice` accepts WebM, MP4 or Ogg audio up to 512 KiB. Other socket event types are `commentary`, `leaderboard` and `chat`.
+
+Innings and overs start at 1. In commentary, 0.1 means the first delivery of over 1. The simulator models singles, doubles, fours, sixes, dots, wickets, wides and no-balls. Extras here add one run without consuming a legal ball. A prediction locks on the first delivery, including an extra. The fan may pick any unstarted over in the current game through the API. The UI offers the next one. Exact, adjacent and opposite buckets earn 10, 3 and 0 points. A partial final over is scored when the innings ends. Future unplayed overs are void.
+
+## Verification
+
+```sh
+# From the project directory
+npm test
+npm run build
+npm start
+
+# In a second terminal
+npm run check:browser
+npm run check:voice
+npm run check:live
+
+# Read-only public fan-out and replay check
+npm run check:live -- https://krikbuzz-live-2mw3.onrender.com
+```
+
+- `npm test` runs isolated API, cricket, replay, model routing and voice validation tests without requiring live provider keys.
+- `check:browser` uses Chrome and creates a fan, a message and a pick. Run against a local test database. Screenshots go to ignored `artifacts/`. `check:voice` launches an isolated server, mock providers and a synthetic browser microphone.
+- `check:live` opens 50 WebSockets on one client machine. It compares all five sequences, excludes the handshake ball from timing and reconnects for four missed balls followed by one live ball. Timestamps compare server creation with client receipt, so synchronize the clocks.
+
+**Public check on 27 December 2026** — The deployed code at [15a0630](https://github.com/Niranjan0524/Krikbuzz-Live/commit/15a0630) passed the 50-client check. Maximum delay across 200 timed deliveries was **382 ms** in that run. Both demo logins worked in fresh, isolated Chrome contexts at 390 and 1366 pixels wide. Both received HTTP 403 on the admin route. These observations describe one test environment.
+
+## AI usage log
+
+### Development assistance
+
+The following entries summarize AI-assisted work on 27 December 2026. The commit links show the resulting code. These entries describe development work separately from AI calls made by the running app.
+
+| Work | Tool and use | Verification |
+| --- | --- | --- |
+| [T20 rules](https://github.com/Niranjan0524/Krikbuzz-Live/commit/6987d45) | OpenAI Codex implemented the simulator, legal-ball counting, innings transitions and prediction scoring from the brief. | Unit tests cover extras, a chase, a tie and bucket boundaries. |
+| [API and storage](https://github.com/Niranjan0524/Krikbuzz-Live/commit/0b21db3) · [Replay](https://github.com/Niranjan0524/Krikbuzz-Live/commit/369e5b7) | Codex implemented Express, PostgreSQL, WebSocket replay and match-fact validation. | HTTP contracts, a duplicate-pick race and a replay race with 602 deliveries. |
+| [Client](https://github.com/Niranjan0524/Krikbuzz-Live/commit/264ac40) | Codex implemented React and the PWA. OpenAI imagegen generated the stadium backdrop. | Chrome checks on desktop and mobile layouts, including offline reload. The image prompt is recorded below. |
+| [Free deployment](https://github.com/Niranjan0524/Krikbuzz-Live/commit/41b06a5) · [Live checks](https://github.com/Niranjan0524/Krikbuzz-Live/commit/a85a07a) | Codex prepared the Blueprint and deployment checks. The owner selected Render and approved the free plan. | Render health, streamed deliveries and reconnect checks. |
+| [AI backup](https://github.com/Niranjan0524/Krikbuzz-Live/commit/fb8a32b) · [Voice](https://github.com/Niranjan0524/Krikbuzz-Live/commit/15a0630) | Codex added Groq fallback, quota handling, microphone recording and transcript display. | Simulated rate-limit and invalid-output tests, plus a synthetic spoken question sent through the live app. |
+| Submission review | Codex prepared the judging guide, diagrams and contract inventory. | Public GitHub metadata, Gitleaks history scan and isolated browser checks. |
+
+### Runtime use
 
 To enable Gemini, use a project with billing disabled and access to a free model. Set `GEMINI_API_KEY` and `GEMINI_ENABLED=true` on the server and restart. The default model is `gemini-3.1-flash-lite`. Override `GEMINI_MODEL` if necessary. Check [Google's provider limits](https://ai.google.dev/gemini-api/docs/rate-limits) for your account. The daily request cap defaults to 150 across the database and can be reduced. A request cap alone cannot prevent billing on a paid project. No provider calls are enabled by the Blueprint.
 
@@ -57,54 +151,17 @@ Gemini gets the first attempt. For quota exhaustion, unavailable providers, time
 - **Chat** uses local abuse checks and a model allow/block decision when enabled. Questions and chat message text can be sent to either enabled provider. The server excludes account credentials and profile details. Local rules can miss nuanced abuse.
 - **Innings recap** uses three computed highlights on the scorecard. The model can select the lead. Timeouts leave the game running.
 
-## Contract
+## Architecture and trade-offs
 
-The only match is `demo`. Let `M` be `/api/matches/demo`. Authenticated requests send `Authorization: Bearer <token>`.
+[ARCHITECTURE.md](ARCHITECTURE.md) includes system and replay diagrams, the data model, transaction boundaries, AI safeguards, limitations and the path to 100,000 fans.
 
-| Route | Behavior |
-| --- | --- |
-| GET /api/health | Returns `{"status":"ok"}` |
-| POST /api/auth/signup or /api/auth/login | JSON email and password, plus name on signup. Returns token and user |
-| POST /api/auth/logout | Revokes the current session |
-| GET /api/matches | Matches array with current score and sequence |
-| GET M/state | Current game deliveries, recent chat and leaderboard for fast bootstrap |
-| GET M/balls?since=42 | All balls with seq above 42, ordered, through a fixed snapshot |
-| WS /ws?matchId=demo&since=42 | JSON ball replay and live events. Other types include chat, commentary and leaderboard |
-| POST M/predictions | Fan sends `{"innings":1,"over":4,"bucket":"6-10"}`. Optional game prevents stale submissions |
-| GET M/predictions | Signed-in fan's recent picks |
-| GET M/leaderboard | Top 100 by points, exact hits and user ID across games |
-| POST M/chat | Authenticated JSON text, up to 300 characters |
-| POST M/ask | JSON question, returns answer and snapshot seq |
-| POST M/voice | Short WebM, MP4 or Ogg audio body up to 512 KiB, returns transcript text when Groq is enabled |
-| POST M/simulate | Admin only. Immediately appends a random delivery |
+## Free Render setup
 
-Innings and overs start at 1. In commentary, 0.1 means the first delivery of over 1. The simulator models singles, doubles, fours, sixes, dots, wickets, wides and no-balls. Extras here add one run without consuming a legal ball. A prediction locks on the first delivery, including an extra. The fan may pick any unstarted over in the current game through the API. The UI offers the next one. Exact, adjacent and opposite buckets earn 10, 3 and 0 points. A partial final over is scored when the innings ends. Future unplayed overs are void.
+[Open the Render Blueprint](https://render.com/deploy?repo=https://github.com/Niranjan0524/Krikbuzz-Live) in a workspace without a payment method. Review [render.yaml](render.yaml) before applying. The intended plan contains one **Free** Node web service and one **Free** Postgres database in Singapore, with no paid disk, Redis or worker. Check that both resources show zero cost. If a payment method, upgrade or other charge is required, stop. The database only allows internal connections. Automatic web service deployments are off to conserve build minutes.
 
-## Tests
+Render can bill for excess bandwidth or build usage when a payment method is present. Its free web service sleeps after 15 minutes without inbound traffic and takes time to wake. The simulator runs while the process is awake. Open the link ahead of judging. Free Postgres expires after 30 days. Data will need to be exported before expiry if it must be retained. Check [Render's free limits](https://render.com/docs/free) before deploying.
 
-```sh
-npm test
-npm run build
-npm start
-# In a second terminal with Chrome installed
-npm run check:browser
-npm run check:voice
-npm run check:live
-# Public demo
-npm run check:live -- https://krikbuzz-live-2mw3.onrender.com
-```
-
-The browser test creates a fan, a chat message and a prediction. Use a test database. It writes screenshots under ignored `artifacts/`. The 50-client script is read-only. It checks five ordered balls per client, excludes the handshake ball from timing, and reconnects for four missed balls and one live ball. Remote runs require reasonably synchronized host clocks.
-
-On 27 December 2026, commit `41b06a5` passed the public check. All 50 WebSocket clients received the same five consecutive balls. The maximum observed delay across the 200 timed deliveries was 464 ms. The reconnect test recovered all four missed balls before receiving the next live one. This was a single run from one network.
-
-## Walkthrough for judges
-
-**How does a reconnect catch up?** PostgreSQL is the delivery log. Each committed sequence is unique across games. The simulator and prediction writers serialize on the same match row. A socket registers its cursor before reading 256-row pages. While the replay is active, live deliveries advance the target cursor. Once the replay covers that target, the socket resumes direct sends. Duplicates are ignored, gaps trigger catch-up and slow sockets have bounded buffers. HTTP catch-up also streams in pages. See [hub.js](server/hub.js) and [the race test](test/replay.test.js).
-
-**Why can't the AI invent the top score?** The only answer it can select for that statistic is the field `top`. Player names and runs come from reducing stored deliveries in [ai.js](server/ai.js). The API test injects a fabricated model statistic to check that it cannot reach the response.
-
-**What breaks first at 100,000 fans?** One Node process will hit connection memory, file descriptor, event-loop and egress limits. A 500-byte event sent to 100,000 sockets is about 50 MB before framing. Reconnect storms also multiply database reads. Use multiple hubs behind a WebSocket-aware load balancer and a shared PostgreSQL database. Set the same `DATABASE_URL` and dedicated `REDIS_URL` on both nodes to enable the included pub/sub path. The transaction checks the last tick under lock so nodes share one stream. Redis carries notifications and PostgreSQL retains history. Before scaling further, add cached snapshots and recent replay pages, a durable event outbox, distributed request limits and connection/load telemetry. Test failover and tail latency under representative mobile networks. The free Blueprint runs one node.
+After deploying, check `/api/health` and run the live test below against the HTTPS origin. A localhost measurement does not predict public latency.
 
 ## Artwork
 
