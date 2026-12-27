@@ -30,7 +30,7 @@ function App() {
   const [notice, notify] = useState("");
   const [enabled, enable] = useState(() => read("alerts") === true);
   const alerts = useRef(enabled);
-  const { balls, status, chat, leaderboard, gemini } = useMatch(alerts);
+  const { balls, status, chat, leaderboard, providers } = useMatch(alerts);
   const user = account?.user,
     last = balls.at(-1);
   const online = status === "Live";
@@ -224,7 +224,7 @@ function App() {
                   setPicks={setPicks}
                   leaders={leaderboard}
                 />
-                <Ask online={online} gemini={gemini} />
+                <Ask online={online} providers={providers} />
                 <button className="panel rankLink" onClick={() => go(!ranking)}>
                   <Trophy />
                   {ranking ? "Return to match" : "View leaderboard"}
@@ -275,7 +275,7 @@ function App() {
               leaders={leaderboard}
             />
           ) : dialog === "ask" ? (
-            <Ask online={online} gemini={gemini} />
+            <Ask online={online} providers={providers} />
           ) : (
             <Auth initial={dialog} complete={accountTo} />
           )}

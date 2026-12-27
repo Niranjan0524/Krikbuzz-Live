@@ -19,3 +19,4 @@ CREATE TABLE IF NOT EXISTS chat (
 );
 CREATE INDEX IF NOT EXISTS chat_limits ON chat(fan,at);
 CREATE TABLE IF NOT EXISTS usage_daily (day date PRIMARY KEY, calls int NOT NULL);
+ALTER TABLE usage_daily ADD COLUMN IF NOT EXISTS groq_calls int NOT NULL DEFAULT 0;

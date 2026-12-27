@@ -156,7 +156,13 @@ export async function createApp({
       messages(),
       leaderboard(q),
     ]);
-    res.json({ balls, chat, leaderboard: leaders, gemini: ai.enabled });
+    res.json({
+      balls,
+      chat,
+      leaderboard: leaders,
+      gemini: ai.enabled,
+      providers: ai.configured,
+    });
   });
   match.get("/leaderboard", async (req, res) =>
     res.json({ leaderboard: await leaderboard(q) }),
@@ -240,7 +246,7 @@ export async function createApp({
     const question = field(req.body?.question);
     const balls = await current(q);
     res.json({
-      answer: await ai.ask(question, balls),
+      ...(await ai.answer(question, balls)),
       seq: balls.at(-1)?.seq || 0,
     });
   });

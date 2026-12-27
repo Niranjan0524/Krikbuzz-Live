@@ -2,7 +2,7 @@
 
 **[Open the live demo](https://krikbuzz-live-2mw3.onrender.com)** · [API health](https://krikbuzz-live-2mw3.onrender.com/api/health)
 
-The free Render service can take about a minute to wake. On 27 December 2026, the public demo used local commentary, moderation and question answering. Gemini requires a server-side key. The free database is scheduled to expire on 26 January 2027.
+The free Render service can take about a minute to wake. The free database is scheduled to expire on 26 January 2027.
 
 A phone-first T20 simulator with a shared, replayable live feed. India bat first at Wankhede, Australia chase, and the next game starts automatically. The player lineups, toss and deliveries are simulated. No live sports data subscription is needed.
 
@@ -23,7 +23,7 @@ Open [localhost:3000](http://localhost:3000). The server hosts the production Re
 - Watch without an account. Register a fan account with an eight-character or longer password for chat and predictions.
 - Set `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at least 12 characters before starting the server to provision an admin. Use an address that has never been registered. Admins log in normally. Public signup ignores role input.
 - Use a local `.env` or the hosting dashboard for configuration. See [.env.example](.env.example). Secrets never belong in the client bundle or Git.
-- The default mode works without credentials. The Ask panel shows **Local** until Gemini is configured.
+- The default mode works without credentials. The Ask panel labels each answer with the provider used or **Local**.
 
 ## Demo in two minutes
 
@@ -43,14 +43,18 @@ Render can bill for excess bandwidth or build usage when a payment method is pre
 
 After deploying, check `/api/health` and run the live test below against the HTTPS origin. A localhost measurement does not predict public latency.
 
-## Gemini and grounding
+## Gemini, Groq and grounding
 
 To enable Gemini, use a project with billing disabled and access to a free model. Set `GEMINI_API_KEY` and `GEMINI_ENABLED=true` on the server and restart. The default model is `gemini-3.1-flash-lite`. Override `GEMINI_MODEL` if necessary. Check [Google's provider limits](https://ai.google.dev/gemini-api/docs/rate-limits) for your account. The daily request cap defaults to 150 across the database and can be reduced. A request cap alone cannot prevent billing on a paid project. No provider calls are enabled by the Blueprint.
 
-- **Commentary** arrives with each ball as a local factual line. After commit, Gemini can generate a small library of variations for each outcome, using placeholders for the players. A validator rejects any line outside the outcome's allowed phrases. The server caches approved variations in memory and fills in names from subsequent deliveries. This avoids a model call every 2.5 seconds. A later `commentary` event updates the existing sequence. No model call holds the match lock.
-- **Ask** computes all supported facts from the current game. Gemini returns a field identifier or `unknown`. The server supplies the complete answer, including every number. Ties are included. A model can still choose the wrong intent. Unsupported fields are refused. Local matching handles common questions offline from the provider.
-- **Chat** uses local abuse checks and a Gemini allow/block decision when enabled. Names and account credentials are excluded from provider requests. User questions and message bodies may be sent to Gemini when enabled. During provider failure or quota exhaustion, local rules remain active and can miss nuanced abuse.
-- **Innings recap** uses three computed highlights on the scorecard. Gemini can select the lead. Timeouts leave the game running.
+For an optional backup, create a [Groq key](https://console.groq.com/keys) on the Free plan and set `GROQ_API_KEY` and `GROQ_ENABLED=true` on the server. The app uses `openai/gpt-oss-20b` through Groq and caps it at 10 calls per minute per process and 100 daily across the database. Lower the latter with `GROQ_DAILY_LIMIT` as needed. Check [Groq limits](https://console.groq.com/docs/rate-limits) for your organization. The app's daily counters use UTC. Provider quotas may reset at different times.
+
+Gemini gets the first attempt. For quota exhaustion, unavailable providers, timeouts or invalid output, the server tries Groq when enabled, then local logic. Provider errors trigger a cooldown. The first request during an outage can still wait for both timeouts.
+
+- **Commentary** arrives with each ball as a local factual line. After commit, the model can generate variations for each outcome, using placeholders for the players. A validator rejects lines outside the outcome's allowed phrases. The server caches approved variations in memory and fills in names from subsequent deliveries. A later `commentary` event updates the existing sequence. No model call holds the match lock.
+- **Ask** computes all supported facts from the current game. The model returns a field identifier or `unknown`. The server supplies the complete answer, including every number. Ties are included. A model can still choose the wrong intent. Unsupported fields are refused. Local matching handles common questions during provider outages.
+- **Chat** uses local abuse checks and a model allow/block decision when enabled. Questions and chat message text can be sent to either enabled provider. The server excludes account credentials and profile details. Local rules can miss nuanced abuse.
+- **Innings recap** uses three computed highlights on the scorecard. The model can select the lead. Timeouts leave the game running.
 
 ## Contract
 

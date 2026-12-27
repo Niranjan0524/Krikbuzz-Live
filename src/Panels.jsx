@@ -128,7 +128,7 @@ export function Predict({
   );
 }
 const Voice = window.SpeechRecognition || window.webkitSpeechRecognition;
-export function Ask({ online, gemini }) {
+export function Ask({ online, providers }) {
   const [question, edit] = useState("");
   const [answer, show] = useState();
   const [busy, wait] = useState(false);
@@ -165,7 +165,8 @@ export function Ask({ online, gemini }) {
     <section className="panel ask">
       <h2>
         <Sparkles />
-        Ask the match <small>{gemini ? "Gemini" : "Local"}</small>
+        Ask the match{" "}
+        <small>{answer?.provider || providers?.[0] || "Local"}</small>
       </h2>
       <p>Get answers from this game’s scorecard.</p>
       <div className="samples">
