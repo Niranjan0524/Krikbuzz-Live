@@ -8,7 +8,8 @@
     "build": "vite build && node scripts/offline.js",
     "dev": "vite",
     "check:live": "node scripts/live.js",
-    "check:browser": "node scripts/browser.js"
+    "check:browser": "node scripts/browser.js",
+    "check:voice": "node scripts/voice.js"
   },
   "repository": {
     "type": "git",

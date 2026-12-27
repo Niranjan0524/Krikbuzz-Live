@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from "react";
 import {
   Target,
   Sparkles,
-  Mic,
   ArrowRight,
   Send,
   LockKeyhole,
@@ -13,6 +12,7 @@ import {
 } from "lucide-react";
 import { buckets, windowFor, names } from "../shared/cricket";
 import { api } from "./live";
+import { Voice } from "./Voice";
 
 export function Predict({
   last,
@@ -127,39 +127,26 @@ export function Predict({
     </section>
   );
 }
-const Voice = window.SpeechRecognition || window.webkitSpeechRecognition;
 export function Ask({ online, providers }) {
   const [question, edit] = useState("");
   const [answer, show] = useState();
   const [busy, wait] = useState(false);
-  const [listening, record] = useState(false);
-  const speech = useRef();
-  useEffect(() => () => speech.current?.abort(), []);
-  async function ask(q) {
-    if (!q.trim() || busy) return;
-    edit(q);
+  const [voiceActive, setVoiceActive] = useState(false);
+  const [submitted, setSubmitted] = useState("");
+  async function ask(q, typed = false) {
+    if (!q.trim() || busy || !online) return;
+    if (typed) edit("");
+    setSubmitted(q.trim());
     wait(true);
     show(null);
     try {
-      show(await api("ask", { question: q }));
+      show(await api("ask", { question: q.trim() }));
     } catch (e) {
+      if (typed) edit((next) => next || q);
       show({ answer: e.message });
     } finally {
       wait(false);
     }
-  }
-  function voice() {
-    if (listening) return speech.current.stop();
-    const v = (speech.current = new Voice());
-    v.lang = "en-IN";
-    v.onresult = (e) => ask(e.results[0][0].transcript);
-    v.onerror = () =>
-      show({
-        answer: "Couldn’t hear that. Check microphone access or type below.",
-      });
-    v.onend = () => record(false);
-    v.start();
-    record(true);
   }
   return (
     <section className="panel ask">
@@ -171,12 +158,17 @@ export function Ask({ online, providers }) {
       <p>Get answers from this game’s scorecard.</p>
       <div className="samples">
         {["Top scorer?", "Run rate?", "Last ball?"].map((q) => (
-          <button disabled={busy || !online} key={q} onClick={() => ask(q)}>
+          <button
+            disabled={busy || !online || voiceActive}
+            key={q}
+            onClick={() => ask(q)}
+          >
             {q}
           </button>
         ))}
       </div>
       <div role="status">
+        {submitted && <strong className="asked">{submitted}</strong>}
         {busy
           ? "Checking the scorecard…"
           : answer && (
@@ -187,34 +179,33 @@ export function Ask({ online, providers }) {
             )}
       </div>
       <form
-        className="entry"
+        className="entry voice-entry"
         onSubmit={(e) => {
           e.preventDefault();
-          ask(question);
+          if (!voiceActive) ask(question, true);
         }}
       >
-        <input
-          aria-label="Question"
-          maxLength={300}
-          placeholder={listening ? "Listening…" : "Ask a question…"}
-          value={question}
-          onChange={(e) => edit(e.target.value)}
+        {!voiceActive && (
+          <input
+            aria-label="Question"
+            maxLength={300}
+            placeholder="Ask a question…"
+            value={question}
+            onChange={(e) => edit(e.target.value)}
+          />
+        )}
+        <Voice
+          online={online}
+          busy={busy}
+          providers={providers}
+          onActive={setVoiceActive}
+          onText={ask}
         />
-        {Voice && (
-          <button
-            type="button"
-            className={listening ? "mic on" : "mic"}
-            disabled={!online || busy}
-            aria-label={listening ? "Stop listening" : "Ask by voice"}
-            title="Ask by voice"
-            onClick={voice}
-          >
-            <Mic size={19} />
+        {!voiceActive && (
+          <button className="send" aria-label="Ask" disabled={busy || !online}>
+            <ArrowRight size={19} />
           </button>
         )}
-        <button className="send" aria-label="Ask" disabled={busy || !online}>
-          <ArrowRight size={19} />
-        </button>
       </form>
     </section>
   );

@@ -30,7 +30,7 @@ Open [localhost:3000](http://localhost:3000). The server hosts the production Re
 1. Open the match on two devices. Compare the over strip and the latest ball. Filter commentary by wickets or boundaries.
 2. Sign up and pick the next over. Try posting the same pick again via the API. The database rejects a duplicate. Watch the leaderboard after six legal deliveries. Your recent picks are under your name.
 3. Open fan chat and send a message. An abusive message receives HTTP 422. A sixth accepted message within ten seconds is rate limited.
-4. Ask “Who is the top scorer?” and “What is the weather?” Each answer references its delivery number. Try the microphone on a browser with speech recognition.
+4. Ask “Who is the top scorer?” and “What is the weather?” Each answer references its delivery number. Tap the microphone, allow access, speak a short question, then tap Send. Cancel with X to discard the recording.
 5. After loading the production build, turn off the network and reload. Open Scorecard and check the saved time. Restore the network and watch the score catch up. The bell enables wicket notifications while the app remains connected. Closed-app Web Push is not implemented.
 
 <img src="docs/mobile.webp" width="310" alt="Mobile scoreboard and ball feed"> <img src="docs/offline.webp" width="310" alt="Saved scorecard after offline reload">
@@ -53,6 +53,7 @@ Gemini gets the first attempt. For quota exhaustion, unavailable providers, time
 
 - **Commentary** arrives with each ball as a local factual line. After commit, the model can generate variations for each outcome, using placeholders for the players. A validator rejects lines outside the outcome's allowed phrases. The server caches approved variations in memory and fills in names from subsequent deliveries. A later `commentary` event updates the existing sequence. No model call holds the match lock.
 - **Ask** computes all supported facts from the current game. The model returns a field identifier or `unknown`. The server supplies the complete answer, including every number. Ties are included. A model can still choose the wrong intent. Unsupported fields are refused. Local matching handles common questions during provider outages.
+- **Voice** uses the microphone over HTTPS or localhost. With Groq enabled, compatible browsers record up to 12 seconds and wait for Send before uploading to the server. The server forwards the clip to Groq Whisper for English transcription and does not persist it. Voice shares the Groq daily budget. The transcript follows the normal Ask path. The badge identifies the answer provider. Without recording support or Groq, supported browsers use their own speech recognition service, which may process audio remotely. Typing remains available.
 - **Chat** uses local abuse checks and a model allow/block decision when enabled. Questions and chat message text can be sent to either enabled provider. The server excludes account credentials and profile details. Local rules can miss nuanced abuse.
 - **Innings recap** uses three computed highlights on the scorecard. The model can select the lead. Timeouts leave the game running.
 
@@ -74,6 +75,7 @@ The only match is `demo`. Let `M` be `/api/matches/demo`. Authenticated requests
 | GET M/leaderboard | Top 100 by points, exact hits and user ID across games |
 | POST M/chat | Authenticated JSON text, up to 300 characters |
 | POST M/ask | JSON question, returns answer and snapshot seq |
+| POST M/voice | Short WebM, MP4 or Ogg audio body up to 512 KiB, returns transcript text when Groq is enabled |
 | POST M/simulate | Admin only. Immediately appends a random delivery |
 
 Innings and overs start at 1. In commentary, 0.1 means the first delivery of over 1. The simulator models singles, doubles, fours, sixes, dots, wickets, wides and no-balls. Extras here add one run without consuming a legal ball. A prediction locks on the first delivery, including an extra. The fan may pick any unstarted over in the current game through the API. The UI offers the next one. Exact, adjacent and opposite buckets earn 10, 3 and 0 points. A partial final over is scored when the innings ends. Future unplayed overs are void.
@@ -86,6 +88,7 @@ npm run build
 npm start
 # In a second terminal with Chrome installed
 npm run check:browser
+npm run check:voice
 npm run check:live
 # Public demo
 npm run check:live -- https://krikbuzz-live-2mw3.onrender.com

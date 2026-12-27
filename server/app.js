@@ -5,6 +5,7 @@ import { auth, fail, field, throttle } from "./auth.js";
 import { database, current, after, leaderboard } from "./db.js";
 import { hub, cursor as parseCursor } from "./hub.js";
 import { intelligence, instant } from "./ai.js";
+import { voiceRoute } from "./voice.js";
 import { deliver, points, buckets } from "../shared/cricket.js";
 
 export async function createApp({
@@ -242,6 +243,7 @@ export async function createApp({
     live.publish({ type: "chat", message });
     res.json({ message });
   });
+  voiceRoute(match, q, env, request, ai.configured.includes("Groq"));
   match.post("/ask", throttle(30, 60000), async (req, res) => {
     const question = field(req.body?.question);
     const balls = await current(q);
