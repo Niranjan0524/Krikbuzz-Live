@@ -5,9 +5,10 @@
   "scripts": {
     "test": "node --test",
     "start": "node --env-file-if-exists=.env server/index.js",
-    "build": "vite build",
+    "build": "vite build && node scripts/offline.js",
     "dev": "vite",
-    "check:live": "node scripts/live.js"
+    "check:live": "node scripts/live.js",
+    "check:browser": "node scripts/browser.js"
   },
   "repository": {
     "type": "git",
