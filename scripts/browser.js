@@ -14,7 +14,7 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const button = (name) => page.getByRole("button", { name, exact: true });
-  await page.goto(process.argv[2] || "http://127.0.0.1:4319/");
+  await page.goto(process.argv[2] || "http://127.0.0.1:3000/");
   await page.getByText("Live", { exact: true }).last().waitFor();
   await page.locator(".ball").first().waitFor();
   await page.evaluate(() => document.fonts.ready);
