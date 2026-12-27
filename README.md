@@ -1,5 +1,9 @@
 # Krikbuzz Live
 
+**[Open the live demo](https://krikbuzz-live-2mw3.onrender.com)** · [API health](https://krikbuzz-live-2mw3.onrender.com/api/health)
+
+The free Render service can take about a minute to wake. On 27 December 2026, the public demo used local commentary, moderation and question answering. Gemini requires a server-side key. The free database is scheduled to expire on 26 January 2027.
+
 A phone-first T20 simulator with a shared, replayable live feed. India bat first at Wankhede, Australia chase, and the next game starts automatically. The player lineups, toss and deliveries are simulated. No live sports data subscription is needed.
 
 ![Desktop match centre with live commentary and predictions](docs/desktop.webp)
@@ -79,11 +83,13 @@ npm start
 # In a second terminal with Chrome installed
 npm run check:browser
 npm run check:live
-# Or use a public origin without a trailing slash
-npm run check:live -- https://YOUR-SERVICE.onrender.com
+# Public demo
+npm run check:live -- https://krikbuzz-live-2mw3.onrender.com
 ```
 
 The browser test creates a fan, a chat message and a prediction. Use a test database. It writes screenshots under ignored `artifacts/`. The 50-client script is read-only. It checks five ordered balls per client, excludes the handshake ball from timing, and reconnects for four missed balls and one live ball. Remote runs require reasonably synchronized host clocks.
+
+On 27 December 2026, commit `41b06a5` passed the public check. All 50 WebSocket clients received the same five consecutive balls. The maximum observed delay across the 200 timed deliveries was 464 ms. The reconnect test recovered all four missed balls before receiving the next live one. This was a single run from one network.
 
 ## Walkthrough for judges
 
